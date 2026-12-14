@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Net;
 using System.Security.Cryptography;
@@ -60,11 +61,11 @@ namespace PKHaX {
 
 		public static Dictionary<string, Dictionary<string, Func<HttpListenerRequest, byte[]>>> REQUEST_HANDLERS = new Dictionary<string, Dictionary<string, Func<HttpListenerRequest, byte[]>>>();
 
-		public static async Task HandleIncomingConnections() {
-			while (true) {
+		public static async Task HandleIncomingConnections(CancellationToken stop) {
+			while (!stop.IsCancellationRequested) {
 				try
 				{
-					HttpListenerContext ctx = await listener.GetContextAsync();
+					HttpListenerContext ctx = await listener.GetContextAsync().WaitAsync(stop);
 
 					HttpListenerRequest request = ctx.Request;
 					HttpListenerResponse response = ctx.Response;
@@ -102,6 +103,7 @@ namespace PKHaX {
 
 					response.Close();
 				}
+				catch (OperationCanceledException) when (stop.IsCancellationRequested) { return; }
 				catch (Exception e)
 				{
 					Console.WriteLine($"Exception occured while writing response: {e}");
@@ -456,10 +458,20 @@ namespace PKHaX {
 
 			Console.WriteLine("Server listening on {0}", prefix);
 
-			Task listenTask = HandleIncomingConnections();
+			using var stop = new CancellationTokenSource();
+			void Stop(PosixSignalContext signal) {
+				signal.Cancel = true;
+				stop.Cancel();
+			}
+			using var term = PosixSignalRegistration.Create(PosixSignal.SIGTERM, Stop);
+			using var interrupt = PosixSignalRegistration.Create(PosixSignal.SIGINT, Stop);
 
-			listenTask.GetAwaiter().GetResult();
-
+			// A request already being processed may finish before the listener closes.
+			Task listenTask = Task.Run(() => HandleIncomingConnections(stop.Token));
+			Task.WaitAny(listenTask, Task.Delay(Timeout.Infinite, stop.Token));
+			if (!listenTask.Wait(TimeSpan.FromSeconds(6))) {
+				Console.Error.WriteLine("Request exceeded shutdown deadline");
+			}
 			listener.Close();
 		}
 	}

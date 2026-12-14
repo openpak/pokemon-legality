@@ -22,3 +22,9 @@ DropCapability=all
 Test with disposable data first. Verify startup, access to the mounted files
 and restart persistence. Keep the old image and unit together for rollback.
 Other runtimes need equivalent access for the image UID.
+
+## Process termination
+
+Send `SIGTERM` or `SIGINT` and allow at least ten seconds before forcing a stop.
+Allow active requests up to six seconds to finish. Long-lived connections can close at the deadline.
+Check the service logs before retrying interrupted writes.

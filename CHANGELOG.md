@@ -1,5 +1,9 @@
 # Changelog — pokemon-legality
 
+## v0.2.1 — 2026-12-14
+
+- Handle termination during service restarts. Allow active requests up to six seconds to finish. Long-lived connections can close at the deadline.
+
 ## Unreleased
 
 ## v0.2.0 — 2026-11-04
